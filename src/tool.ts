@@ -127,8 +127,8 @@ export interface TodoParamsInput {
 	 */
 	force?: boolean;
 	/**
-	 * How much of the list to return. Omitted = the action's default: mutations
-	 * and `next` are `brief`, `show` is `full` (every note and description).
+	 * How much of the list to return. Omitted = the action's default: mutations,
+	 * `next`, and `show` are `brief`; `full` returns every note and description.
 	 */
 	detail?: Detail;
 }
@@ -317,7 +317,7 @@ export const TodoToolParams = Type.Object({
 	detail: Type.Optional(
 		stringEnum(
 			["brief", "full"] as const,
-			"How much of the list to return. 'brief' (default for writes and 'next'): every task's line, notes/descriptions of open tasks only, completed branches collapsed to (+N done). 'full' (default for 'show'): every task with its whole note and description.",
+			"How much of the list to return. 'brief' (default for writes, 'next' and 'show'): every task's line, notes/descriptions of open tasks only, completed branches collapsed to (+N done). 'full': every task with its whole note and description.",
 		),
 	),
 });
@@ -721,8 +721,8 @@ async function doShow(
 		{
 			format: p.format,
 			statusFilter: p.status_filter,
-			// `show` is the explicit read: full fidelity unless brief is asked for.
-			detail: p.detail ?? "full",
+			// `show` starts with the same brief digest; detail:"full" is explicit.
+			detail: p.detail ?? "brief",
 		},
 	);
 	return ok(
@@ -1689,7 +1689,7 @@ export function buildTodoToolDef(deps: TodoToolDeps) {
 function buildGuidelines(caller: TodoCaller): string[] {
 	const guidelines = [
 		"Use the todo tool for planning tasks; create/update tasks via todo rather than writing plan files to disk.",
-		"After a todo write you get a 'changed:' receipt plus a brief view — every task's line, notes and descriptions of OPEN tasks, completed branches collapsed to (+N done) — so you can keep working without calling show. Call show with detail:'full' only when you need completed tasks' notes (e.g. to write a summary).",
+		"After a todo write you get a 'changed:' receipt plus a brief view — every task's line, notes and descriptions of OPEN tasks, completed branches collapsed to (+N done) — so you can keep working without calling show. show defaults to brief too; pass detail:'full' only when you need completed tasks' notes (e.g. to write a summary) or the whole history.",
 		"Author a whole nested plan in one todo add call using items[] with ref/underRef (e.g. [{ref:'p',text:'Parent'},{text:'Child',underRef:'p'}]).",
 		"Pull the next task with the 'next' action, then mark it in_progress with update (next is read-only and returns next_task:null when the queue is empty).",
 		"Scope a subagent's work with a subtree ref: list 'scope/name#id' limits show/next to that task's descendants. Set project_path and description (the goal) when creating a list — subtree views echo them so scoped subagents keep the project context.",
@@ -1720,7 +1720,7 @@ function buildDescription(caller: TodoCaller): string {
 		"",
 		"ACTIONS (the 'action' field selects one; relevant fields shown):",
 		"- lists: list TODO lists in your default namespace. Optional 'scope' filters by scope name or segment prefix; optional 'project' keeps only lists whose project_path is that directory ('.' = this session's working directory; a list pinned in a parent or child directory also matches) — this is how you ask 'what lists belong to THIS repo?', which matters because the DB is shared across projects; optional 'namespace' selects another namespace ('global', a namespace the parent assigned, or '*' to see all of them). The header names a project filter and a trailer counts the lists with no project_path it could not match. Large results are capped with a trailer naming how many lists were omitted — narrow with 'scope', 'project', or 'namespace'.",
-		"- show {list}: view a list's tasks as a tree. Optional 'format' (tree|flat), 'status_filter', 'detail' ('full' = default: every task with its whole note and description; 'brief' = open tasks with their notes, completed branches collapsed).",
+		"- show {list}: view a list's tasks as a tree. Optional 'format' (tree|flat), 'status_filter', 'detail' ('brief' = default: open tasks with their notes, completed branches collapsed; 'full' = every task with its whole note and description).",
 		"- create {list} [title] [project_path] [description]: create/ensure a list exists. title = human label; project_path = project directory the work belongs to; description = the overall goal. All three are echoed in every read of the list (including subtree views). On a list that ALREADY exists, create refuses to replace a non-empty title/project_path/description unless you pass force:true (a deliberate repeat); prefer update without an 'id' for metadata changes. With 'from' it instead COPIES that whole existing source list (add 'from_namespace' when the source lives in another namespace, e.g. 'global') into the new destination list: independent copy, fresh task ids, same tree order and task fields, source untouched, and an existing destination is refused. When copying, title/project_path/description override the copied values ('' clears one).",
 		"- add {list, items[, under]}: add task(s). 'items' is an array; each may have 'priority' (critical|high|medium|low, default medium). Nest via ref/underRef. 'under'=existing task id in THIS list to attach top-level items under.",
 		"- update {list, id, text|note|status|priority|tags|description[, cascade]}: edit a task. Pass '' to clear note/description, [] to clear tags. WITHOUT 'id': updates the list itself instead — title, project_path, description ('' clears a field).",

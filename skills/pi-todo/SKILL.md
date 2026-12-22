@@ -27,7 +27,7 @@ After `add`, `update`, `move`, `delete`, `purge` the response is:
 2. a **brief** view of the whole list: every task's line and id, with notes/descriptions of **open** tasks inline, and completed branches collapsed to `(+N done)`;
 3. a trailer naming anything else omitted and how to expand it.
 
-So you can normally keep working without another read. Call `show` with `detail: "full"` when you need the notes of **completed** tasks (for a summary or report) or the whole history.
+So you can normally keep working without another read. `show` also defaults to this brief digest; call it with `detail: "full"` when you need the notes of **completed** tasks (for a summary or report) or the whole history.
 
 ### Priority
 

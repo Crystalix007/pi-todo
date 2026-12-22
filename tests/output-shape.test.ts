@@ -4,8 +4,8 @@
  * Contract under test:
  *  - a mutation returns a `changed:` receipt plus a BRIEF digest: completed
  *    branches collapsed, open-task detail inline, done-task notes hidden;
- *  - `show` (the explicit read) still returns full fidelity, and `detail`
- *    overrides in either direction;
+ *  - `show` (the explicit read) also starts brief; `detail:"full"` restores
+ *    full fidelity, and `detail` overrides in either direction;
  *  - `next` returns a focus window and `next detail:"full"` the whole tree;
  *  - `details.tree` keeps the whole tree regardless of the text shape, so the
  *    TUI and any programmatic consumer lose nothing;
@@ -84,16 +84,17 @@ test("a task that just became done stays visible (touched, not collapsed away)",
 	assert.match(r.content.text, /\[x\] #4 DB schema v2/);
 });
 
-test("show keeps full fidelity and detail overrides work both ways", async () => {
-	const full = await dispatchTodo(db, { action: "show", list: LIST });
-	assert.match(full.content.text, /Commit abc123 did this/);
-	assert.match(full.content.text, /Migration 0007 applied/);
-	// `show` does not collapse completed branches by default
-	assert.match(full.content.text, /#5 Indexes/);
-
-	const brief = await dispatchTodo(db, { action: "show", list: LIST, detail: "brief" });
+test("show starts brief and detail:'full' restores full fidelity", async () => {
+	const brief = await dispatchTodo(db, { action: "show", list: LIST });
 	assert.doesNotMatch(brief.content.text, /Commit abc123/);
 	assert.match(brief.content.text, /\(\+1 done\)/);
+	// `show` collapses completed branches by default, like writes.
+	assert.doesNotMatch(brief.content.text, /#5 Indexes/);
+
+	const full = await dispatchTodo(db, { action: "show", list: LIST, detail: "full" });
+	assert.match(full.content.text, /Commit abc123 did this/);
+	assert.match(full.content.text, /Migration 0007 applied/);
+	assert.match(full.content.text, /#5 Indexes/);
 
 	const mutated = await dispatchTodo(db, {
 		action: "update",
