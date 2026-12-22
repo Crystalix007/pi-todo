@@ -78,6 +78,7 @@ The DB is shared across projects, so `lists` takes a `project` directory filter 
 - A list pinned in a parent or child directory also matches (a list at `/repo` is found from `/repo/src`). Matching is segment-bounded: `/repo` never matches `/repo-old`.
 - The header names the directory (`TODO lists in /repo (3):`), and a trailer counts the lists with no `project_path` that the filter could not match — so a narrowed result never reads as "that's everything".
 - `project_path` is stored absolute (a relative value is resolved on write), so a pinned list keeps meaning the same directory across sessions.
+- Large `lists` results are capped with a trailer naming how many lists were omitted; narrow with `scope`, `project`, or `namespace`.
 - A relative `project` with no session cwd (direct dispatch, scripts) is an error rather than a silent full listing. `project` is rejected outside action `lists`; to set a list's directory use `project_path`.
 
 ### Namespaces (subagent isolation)

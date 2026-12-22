@@ -24,7 +24,8 @@ process.env.PI_TODO_DB = join(dir, "todo.db");
 
 const { getDb, closeTodoDb } = await import("../src/db.ts");
 const { dispatchTodo } = await import("../src/tool.ts");
-const { renderLists } = await import("../src/render.ts");
+const { renderLists, renderListsResult, LISTS_MAX_BYTES, LISTS_MAX_LINES } =
+	await import("../src/render.ts");
 const { absoluteProjectPath, canonicalProjectPath, projectMatches } =
 	await import("../src/project.ts");
 
@@ -342,4 +343,82 @@ test("renderLists names the filter and the hidden lists", () => {
 	assert.equal(lines[0], "TODO lists in /repo (1):");
 	assert.equal(lines[1], "  s/n  ·  project: /repo  ·  1/2 done");
 	assert.match(lines[2] ?? "", /1 list with no project_path is hidden by this filter/);
+});
+
+
+// ---- size cap ---------------------------------------------------------------
+
+function summaryFor(i: number): {
+	id: number;
+	namespace: string;
+	scope: string;
+	name: string;
+	title: null;
+	project_path: string;
+	description: string;
+	path: string;
+	created_at: number;
+	updated_at: number;
+	counts: { total: number; pending: number; in_progress: number; done: number };
+} {
+	return {
+		id: i,
+		namespace: "",
+		scope: "cap",
+		name: `list-${String(i).padStart(3, "0")}`,
+		title: null,
+		project_path: "/very/long/project/directory/name/for/size/testing",
+		description: "",
+		path: `cap/list-${String(i).padStart(3, "0")}`,
+		created_at: 0,
+		updated_at: 0,
+		counts: { total: 2, pending: 1, in_progress: 0, done: 1 },
+	};
+}
+
+test("renderLists caps a big listing to a summary under the byte budget", () => {
+	const lists = Array.from({ length: 100 }, (_, i) => summaryFor(i));
+	const { text, elided } = renderListsResult(lists, { unpinned: 2 });
+	assert.equal(elided, true);
+	assert.ok(Buffer.byteLength(text, "utf-8") <= LISTS_MAX_BYTES);
+	assert.match(text, /^TODO lists \(100\):/);
+	const shown = text.split("\n").filter((l) => l.startsWith("  cap/list-"));
+	assert.ok(shown.length <= LISTS_MAX_LINES);
+	assert.ok(shown.length > 0);
+	assert.match(
+		text,
+		new RegExp(`… ${100 - shown.length} more list\\(s\\) omitted\\. Narrow with 'scope', 'project', or 'namespace'\\.`),
+	);
+	// The project-filter note is still appended, never silently dropped.
+	assert.match(text, /2 lists with no project_path are hidden by this filter/);
+	// Small listings are unchanged and not flagged.
+	const small = renderListsResult([summaryFor(1)]);
+	assert.equal(small.elided, false);
+	assert.doesNotMatch(small.text, /more list\(s\) omitted/);
+});
+
+test("dispatchTodo lists keeps every list in details while capping the text", async () => {
+	for (let i = 0; i < 25; i++) {
+		await dispatchTodo(
+			db,
+			{
+				action: "create",
+				list: `caplists/list-${String(i).padStart(2, "0")}`,
+				project_path: REPO,
+			},
+			undefined,
+			CWD,
+		);
+	}
+	const r = await dispatchTodo(
+		db,
+		{ action: "lists", scope: "caplists" },
+		undefined,
+		CWD,
+	);
+	assert.equal((r.details.lists as unknown[]).length, 25);
+	assert.equal(r.content.elided, true);
+	assert.equal(r.details.elided, true);
+	assert.ok(Buffer.byteLength(r.content.text, "utf-8") <= LISTS_MAX_BYTES);
+	assert.match(r.content.text, /more list\(s\) omitted/);
 });

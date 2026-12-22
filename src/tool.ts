@@ -46,7 +46,7 @@ import {
 	countsOfTree,
 	headerLine,
 	renderFocus,
-	renderLists,
+	renderListsResult,
 	renderTree,
 	sanitize,
 	type Detail,
@@ -668,7 +668,10 @@ async function doLists(
 			unpinned: all.filter((l) => !l.project_path.trim()).length,
 		};
 	});
-	const text = renderLists(lists, { project: projectFilter, unpinned });
+	const content = renderListsResult(lists, {
+		project: projectFilter,
+		unpinned,
+	});
 	const details: Record<string, unknown> = {
 		action: "lists",
 		namespace: ns.allNamespaces ? ALL_NAMESPACES : namespaceLabel(ns.namespace),
@@ -678,7 +681,7 @@ async function doLists(
 		details.project = projectFilter;
 		details.without_project_path = unpinned;
 	}
-	return ok(details, { text, elided: false });
+	return ok(details, content);
 }
 
 async function doShow(
@@ -1716,7 +1719,7 @@ function buildDescription(caller: TodoCaller): string {
 		namespaceParagraph,
 		"",
 		"ACTIONS (the 'action' field selects one; relevant fields shown):",
-		"- lists: list TODO lists in your default namespace. Optional 'scope' filters by scope name or segment prefix; optional 'project' keeps only lists whose project_path is that directory ('.' = this session's working directory; a list pinned in a parent or child directory also matches) — this is how you ask 'what lists belong to THIS repo?', which matters because the DB is shared across projects; optional 'namespace' selects another namespace ('global', a namespace the parent assigned, or '*' to see all of them). The header names a project filter and a trailer counts the lists with no project_path it could not match.",
+		"- lists: list TODO lists in your default namespace. Optional 'scope' filters by scope name or segment prefix; optional 'project' keeps only lists whose project_path is that directory ('.' = this session's working directory; a list pinned in a parent or child directory also matches) — this is how you ask 'what lists belong to THIS repo?', which matters because the DB is shared across projects; optional 'namespace' selects another namespace ('global', a namespace the parent assigned, or '*' to see all of them). The header names a project filter and a trailer counts the lists with no project_path it could not match. Large results are capped with a trailer naming how many lists were omitted — narrow with 'scope', 'project', or 'namespace'.",
 		"- show {list}: view a list's tasks as a tree. Optional 'format' (tree|flat), 'status_filter', 'detail' ('full' = default: every task with its whole note and description; 'brief' = open tasks with their notes, completed branches collapsed).",
 		"- create {list} [title] [project_path] [description]: create/ensure a list exists. title = human label; project_path = project directory the work belongs to; description = the overall goal. All three are echoed in every read of the list (including subtree views). On a list that ALREADY exists, create refuses to replace a non-empty title/project_path/description unless you pass force:true (a deliberate repeat); prefer update without an 'id' for metadata changes. With 'from' it instead COPIES that whole existing source list (add 'from_namespace' when the source lives in another namespace, e.g. 'global') into the new destination list: independent copy, fresh task ids, same tree order and task fields, source untouched, and an existing destination is refused. When copying, title/project_path/description override the copied values ('' clears one).",
 		"- add {list, items[, under]}: add task(s). 'items' is an array; each may have 'priority' (critical|high|medium|low, default medium). Nest via ref/underRef. 'under'=existing task id in THIS list to attach top-level items under.",

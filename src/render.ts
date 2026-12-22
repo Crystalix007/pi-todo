@@ -709,19 +709,30 @@ function hiddenNote(unpinned: number): string {
 	return `\n  (${pluralList(unpinned)} with no project_path ${unpinned === 1 ? "is" : "are"} hidden by this filter — run 'lists' without 'project' to see ${unpinned === 1 ? "it" : "them"})`;
 }
 
-/** Render the list-of-lists to plain text. */
-export function renderLists(lists: ListSummary[], opts: ListsOpts = {}): string {
+/** Line cap for a `lists` listing before it collapses to a summary. */
+export const LISTS_MAX_LINES = 20;
+/** UTF-8 cap for a `lists` listing, including the header, summary and note. */
+export const LISTS_MAX_BYTES = 2048;
+
+/** Render the list-of-lists, reporting whether the cap dropped any rows. */
+export function renderListsResult(
+	lists: ListSummary[],
+	opts: ListsOpts = {},
+): RenderedText {
 	const project = opts.project ? sanitize(opts.project) : "";
 	const note = hiddenNote(opts.unpinned ?? 0);
 	if (lists.length === 0) {
 		const head = project ? `No TODO lists in ${project}.` : "No TODO lists yet.";
 		const create = "Create one with action 'create' or 'add' (lists auto-create on first add).";
 		// The empty case puts the note on its own line, without the indent.
-		return `${head} ${create}${note.replace(/^\n\s+/, "\n")}`;
+		return {
+			text: `${head} ${create}${note.replace(/^\n\s+/, "\n")}`,
+			elided: false,
+		};
 	}
 	const where = project ? ` in ${project}` : "";
-	const lines = [`TODO lists${where} (${lists.length}):`];
-	for (const l of lists) {
+	const header = `TODO lists${where} (${lists.length}):`;
+	const entryLines = lists.map((l) => {
 		const titlePart = l.title ? `  (${l.title})` : "";
 		const projPart = l.project_path
 			? `  ·  project: ${sanitize(l.project_path)}`
@@ -731,11 +742,33 @@ export function renderLists(lists: ListSummary[], opts: ListsOpts = {}): string 
 			l.namespace && l.namespace !== GLOBAL_NAMESPACE
 				? `  ·  namespace: ${sanitize(l.namespace)}`
 				: "";
-		lines.push(
-			`  ${l.path}${titlePart}${projPart}${nsPart}  ·  ${l.counts.done}/${l.counts.total} done`,
-		);
+		return `  ${l.path}${titlePart}${projPart}${nsPart}  ·  ${l.counts.done}/${l.counts.total} done`;
+	});
+	const build = (kept: number): string => {
+		const omitted = lists.length - kept;
+		const lines = [header, ...entryLines.slice(0, kept)];
+		if (omitted > 0) {
+			lines.push(
+				`… ${omitted} more list(s) omitted. Narrow with 'scope', 'project', or 'namespace'.`,
+			);
+		}
+		return `${lines.join("\n")}${note}`;
+	};
+	let kept = 0;
+	while (kept < entryLines.length && kept < LISTS_MAX_LINES) {
+		const next = kept + 1;
+		if (Buffer.byteLength(build(next), "utf-8") > LISTS_MAX_BYTES) break;
+		kept = next;
 	}
-	return `${lines.join("\n")}${note}`;
+	return {
+		text: build(kept),
+		elided: kept < entryLines.length,
+	};
+}
+
+/** Render the list-of-lists to plain text. */
+export function renderLists(lists: ListSummary[], opts: ListsOpts = {}): string {
+	return renderListsResult(lists, opts).text;
 }
 
 // ---------------------------------------------------------------------------
