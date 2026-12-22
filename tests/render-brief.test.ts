@@ -17,6 +17,7 @@ import { test } from "node:test";
 import type { Counts, TaskNode } from "../src/db.ts";
 import {
 	BRIEF_GOAL_CAP,
+	BRIEF_MAX_BYTES,
 	BRIEF_MAX_LINES,
 	countsOfTree,
 	renderBrief,
@@ -166,6 +167,23 @@ test("a hard cut drops whole tasks and counts them", () => {
 	assert.match(text, /Narrow with show 'team\/tasks#<id>'/);
 	assert.match(text, /#1 open 0/);
 	assert.doesNotMatch(text, /#200 open 199/);
+});
+
+test("the hard cut stays within the byte budget and keeps a touched tail task", () => {
+	const tree = Array.from({ length: 200 }, (_, i) =>
+		task(i + 1, { text: `open ${i}` }),
+	);
+	const { text, elided } = renderBrief(view(tree), {
+		touched: new Set([200]),
+	});
+	assert.equal(elided, true);
+	assert.match(text, /#1 open 0/);
+	assert.match(text, /#200 open 199/, "a touched task is never cut away");
+	assert.match(text, /open task\(s\) over the size budget/);
+	assert.ok(
+		Buffer.byteLength(text, "utf-8") <= BRIEF_MAX_BYTES,
+		"including the trailer, the digest fits its budget",
+	);
 });
 
 test("the change receipt sits directly under the header", () => {

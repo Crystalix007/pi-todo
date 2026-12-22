@@ -31,9 +31,13 @@ export const MAX_OUTPUT_BYTES = 24000;
 // ---------------------------------------------------------------------------
 
 /** Body-line budget for brief mode (header, receipt and trailer excluded). */
-export const BRIEF_MAX_LINES = 60;
-/** UTF-8 backstop for brief mode — a safety net, not the routine path (max real render: 3.4 KB). */
-export const BRIEF_MAX_BYTES = 6144;
+export const BRIEF_MAX_LINES = 40;
+/**
+ * UTF-8 budget for brief mode, including header/receipt/trailer. Pi truncates a
+ * tool result to ~2 KB when compacting, so keeping the whole digest under that
+ * preserves the plan state in summaries.
+ */
+export const BRIEF_MAX_BYTES = 2048;
 /** Brief headers shorten metadata (a goal is a decision log; full reads keep all of it). */
 export const BRIEF_GOAL_CAP = 320;
 export const BRIEF_PROJECT_CAP = 120;
@@ -468,23 +472,38 @@ export function renderBrief(view: TreeView, opts: ShowOpts = {}): RenderedText {
 		}
 	}
 
-	// Hard cut: drop whole task blocks from the end until both budgets hold.
+	// Hard cut: drop whole task blocks from the end until both budgets hold,
+	// counting the trailer that announces the cut. Never drop a task this call
+	// touched: the receipt names its id, so hiding it would contradict the change.
 	const countBlockLines = (bs: Block[]): number =>
 		bs.reduce((sum, b) => sum + b.lines.length, 0);
-	let cutTasks = 0;
+	const touched = opts.touched ?? EMPTY_IDS;
+	const dropped = new Set<Block>();
+	const keptBlocks = (): Block[] => blocks.filter((b) => !dropped.has(b));
 	const overBudget = (): boolean => {
-		const body = blocks
-			.slice(0, blocks.length - cutTasks)
-			.flatMap((b) => b.lines);
-		const text = [...head, ...body, ""].join("\n");
+		const keptNow = keptBlocks();
+		const linesNow = [
+			...head,
+			...keptNow.flatMap((b) => b.lines),
+			...briefTrailer(stats, view, dropped.size),
+		];
 		return (
-			countBlockLines(blocks.slice(0, blocks.length - cutTasks)) >
-				BRIEF_MAX_LINES || Buffer.byteLength(text, "utf-8") > BRIEF_MAX_BYTES
+			countBlockLines(keptNow) > BRIEF_MAX_LINES ||
+			Buffer.byteLength(linesNow.join("\n"), "utf-8") > BRIEF_MAX_BYTES
 		);
 	};
-	while (blocks.length - cutTasks > 0 && overBudget()) cutTasks++;
-
-	const kept = blocks.slice(0, blocks.length - cutTasks);
+	while (blocks.length - dropped.size > 0 && overBudget()) {
+		let idx = blocks.length - 1;
+		while (idx >= 0) {
+			const block = blocks[idx]!;
+			if (!dropped.has(block) && !touched.has(block.id)) break;
+			idx--;
+		}
+		if (idx < 0) break;
+		dropped.add(blocks[idx]!);
+	}
+	const cutTasks = dropped.size;
+	const kept = keptBlocks();
 	const lines = [...head, ...kept.flatMap((b) => b.lines)];
 	lines.push(...briefTrailer(stats, view, cutTasks));
 
